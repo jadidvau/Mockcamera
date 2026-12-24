@@ -35,4 +35,15 @@
     <string name="guide_title">Architecture Blueprint</string>
     <string name="guide_subtitle">Source-set isolated CameraX testing inside your own app</string>
     <string name="release_notice">Release builds exclude MockImageFrameSource via src/debug/ source-set isolation. Live CameraX is active.</string>
+    <string name="label_floating_overlay">FLOATING REF OVERLAY</string>
+    <string name="overlay_disclaimer">Shows a draggable visual reference window over other apps. Does not replace or modify any other app\'s camera feed.</string>
+    <string name="action_grant_overlay">Grant Overlay Permission</string>
+    <string name="action_start_overlay">Show Floating Overlay</string>
+    <string name="action_stop_overlay">Stop Floating Overlay</string>
+    <string name="label_overlay_opacity">Opacity</string>
+    <string name="label_overlay_size">Window Size</string>
+    <string name="status_overlay_ready">Ready</string>
+    <string name="status_overlay_permission_needed">Permission needed</string>
+    <string name="status_overlay_active">Active</string>
+    <string name="cd_floating_overlay_image">Floating reference test image overlay</string>
 </resources>

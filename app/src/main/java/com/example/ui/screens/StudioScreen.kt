@@ -52,6 +52,7 @@ import com.example.camera.FrameSourceMode
 import com.example.camera.FrameSourceState
 import com.example.ui.CameraLabUiState
 import com.example.ui.components.DebugToggle
+import com.example.ui.components.FloatingOverlayControlCard
 import com.example.ui.components.FramePreviewContainer
 import com.example.ui.components.TelemetryStrip
 
@@ -71,6 +72,10 @@ fun StudioScreen(
     onTargetFpsSelected: (Int) -> Unit,
     onToggleGrid: () -> Unit,
     onResetMetrics: () -> Unit,
+    onGrantOverlayPermission: () -> Unit,
+    onToggleFloatingOverlay: () -> Unit,
+    onOverlayOpacityChange: (Float) -> Unit,
+    onOverlayWidthSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -113,6 +118,10 @@ fun StudioScreen(
                         onToggleMockStreaming = onToggleMockStreaming,
                         onTargetFpsSelected = onTargetFpsSelected,
                         onResetMetrics = onResetMetrics,
+                        onGrantOverlayPermission = onGrantOverlayPermission,
+                        onToggleFloatingOverlay = onToggleFloatingOverlay,
+                        onOverlayOpacityChange = onOverlayOpacityChange,
+                        onOverlayWidthSelected = onOverlayWidthSelected,
                     )
                 }
             }
@@ -154,6 +163,10 @@ fun StudioScreen(
                         onToggleMockStreaming = onToggleMockStreaming,
                         onTargetFpsSelected = onTargetFpsSelected,
                         onResetMetrics = onResetMetrics,
+                        onGrantOverlayPermission = onGrantOverlayPermission,
+                        onToggleFloatingOverlay = onToggleFloatingOverlay,
+                        onOverlayOpacityChange = onOverlayOpacityChange,
+                        onOverlayWidthSelected = onOverlayWidthSelected,
                     )
                 }
             }
@@ -170,6 +183,10 @@ private fun ControlsColumnContent(
     onToggleMockStreaming: () -> Unit,
     onTargetFpsSelected: (Int) -> Unit,
     onResetMetrics: () -> Unit,
+    onGrantOverlayPermission: () -> Unit,
+    onToggleFloatingOverlay: () -> Unit,
+    onOverlayOpacityChange: (Float) -> Unit,
+    onOverlayWidthSelected: (Int) -> Unit,
 ) {
     // 1. In-app DebugToggle guarded by BuildConfig.DEBUG + source-set provider
     DebugToggle(
@@ -195,7 +212,22 @@ private fun ControlsColumnContent(
         )
     }
 
-    // 3. Shared pipeline telemetry readout
+    // 3. Debug-only Floating Reference Overlay (visual screen window; never touches other apps' cameras)
+    if (BuildConfig.DEBUG && uiState.isOverlaySupported) {
+        FloatingOverlayControlCard(
+            hasPermission = uiState.hasOverlayPermission,
+            hasImage = uiState.mockPreviewBitmap != null,
+            isRunning = uiState.isOverlayRunning,
+            opacity = uiState.overlayOpacity,
+            widthDp = uiState.overlayWidthDp,
+            onGrantPermission = onGrantOverlayPermission,
+            onToggleOverlay = onToggleFloatingOverlay,
+            onOpacityChange = onOverlayOpacityChange,
+            onWidthSelected = onOverlayWidthSelected,
+        )
+    }
+
+    // 4. Shared pipeline telemetry readout
     TelemetryStrip(
         metrics = uiState.metrics,
         activeMode = uiState.activeMode,

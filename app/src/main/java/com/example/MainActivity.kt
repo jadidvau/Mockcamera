@@ -171,6 +171,24 @@ private fun FrameSourceLabApp(
         }
     }
 
+    // Optional notification permission launcher (Android 13+) for the floating overlay foreground notice
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        viewModel.toggleFloatingOverlay()
+    }
+
+    // Refresh overlay permission whenever user returns from Android Settings
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshOverlayPermission()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // Check current camera permission state & attach mock lifecycle on start
     LaunchedEffect(lifecycleOwner) {
         val granted = ContextCompat.checkSelfPermission(
@@ -179,6 +197,7 @@ private fun FrameSourceLabApp(
         ) == PackageManager.PERMISSION_GRANTED
         viewModel.onCameraPermissionResult(granted)
         viewModel.attachMockLifecycle(lifecycleOwner)
+        viewModel.refreshOverlayPermission()
     }
 
     // Show transient feedback messages from ViewModel
@@ -380,6 +399,24 @@ private fun FrameSourceLabApp(
                             onTargetFpsSelected = viewModel::setMockTargetFps,
                             onToggleGrid = viewModel::toggleGridOverlay,
                             onResetMetrics = viewModel::resetMetrics,
+                            onGrantOverlayPermission = viewModel::openOverlayPermissionSettings,
+                            onToggleFloatingOverlay = {
+                                if (!uiState.isOverlayRunning &&
+                                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    )
+                                } else {
+                                    viewModel.toggleFloatingOverlay()
+                                }
+                            },
+                            onOverlayOpacityChange = viewModel::setOverlayOpacity,
+                            onOverlayWidthSelected = viewModel::setOverlayWidthDp,
                         )
 
                         LabTab.GUIDE -> ArchitectureGuideScreen(

@@ -15,6 +15,7 @@ import com.example.camera.FrameSource
 import com.example.camera.FrameSourceMode
 import com.example.camera.FrameSourceProvider
 import com.example.camera.FrameSourceState
+import com.example.overlay.FloatingOverlayManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +35,11 @@ data class CameraLabUiState(
     val targetFps: Int = 10,
     val showGridOverlay: Boolean = true,
     val isCameraPermissionGranted: Boolean = false,
+    val isOverlaySupported: Boolean = FloatingOverlayManager.isSupported,
+    val hasOverlayPermission: Boolean = false,
+    val isOverlayRunning: Boolean = false,
+    val overlayOpacity: Float = 0.85f,
+    val overlayWidthDp: Int = 220,
     val feedbackMessage: String? = null,
 )
 
@@ -114,6 +120,12 @@ class CameraLabViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
         }
+        viewModelScope.launch {
+            FloatingOverlayManager.isRunning.collectLatest { running ->
+                _uiState.update { it.copy(isOverlayRunning = running) }
+            }
+        }
+        refreshOverlayPermission()
     }
 
     fun onCameraPermissionResult(granted: Boolean) {
@@ -258,6 +270,10 @@ class CameraLabViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun clearSelectedImage() {
+        val app = getApplication<Application>()
+        if (_uiState.value.isOverlayRunning) {
+            FloatingOverlayManager.stopOverlay(app)
+        }
         mockSource?.clearImage()
         analyzerPipeline.reset()
         _uiState.update {
@@ -267,6 +283,72 @@ class CameraLabViewModel(application: Application) : AndroidViewModel(applicatio
                 feedbackMessage = "Cleared mock test image",
             )
         }
+    }
+
+    fun refreshOverlayPermission() {
+        val app = getApplication<Application>()
+        _uiState.update {
+            it.copy(hasOverlayPermission = FloatingOverlayManager.hasOverlayPermission(app))
+        }
+    }
+
+    fun openOverlayPermissionSettings() {
+        val app = getApplication<Application>()
+        FloatingOverlayManager.openPermissionSettings(app)
+    }
+
+    fun toggleFloatingOverlay() {
+        val app = getApplication<Application>()
+        if (!FloatingOverlayManager.isSupported) return
+
+        if (_uiState.value.isOverlayRunning) {
+            FloatingOverlayManager.stopOverlay(app)
+            return
+        }
+
+        if (!FloatingOverlayManager.hasOverlayPermission(app)) {
+            refreshOverlayPermission()
+            FloatingOverlayManager.openPermissionSettings(app)
+            _uiState.update {
+                it.copy(feedbackMessage = "Allow \"Display over other apps\" to show the reference overlay.")
+            }
+            return
+        }
+
+        val cachedFile = java.io.File(app.cacheDir, CACHED_IMAGE_FILENAME)
+        if (!cachedFile.exists() || cachedFile.length() <= 0L) {
+            _uiState.update {
+                it.copy(feedbackMessage = "Select a test image or load the test chart first.")
+            }
+            return
+        }
+
+        FloatingOverlayManager.startOverlay(
+            context = app,
+            imageFile = cachedFile,
+            opacity = _uiState.value.overlayOpacity,
+            widthDp = _uiState.value.overlayWidthDp,
+        )
+    }
+
+    fun setOverlayOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(0.2f, 1f)
+        _uiState.update { it.copy(overlayOpacity = clamped) }
+        FloatingOverlayManager.updateOverlay(
+            context = getApplication(),
+            opacity = clamped,
+            widthDp = _uiState.value.overlayWidthDp,
+        )
+    }
+
+    fun setOverlayWidthDp(widthDp: Int) {
+        val clamped = widthDp.coerceIn(140, 320)
+        _uiState.update { it.copy(overlayWidthDp = clamped) }
+        FloatingOverlayManager.updateOverlay(
+            context = getApplication(),
+            opacity = _uiState.value.overlayOpacity,
+            widthDp = clamped,
+        )
     }
 
     fun toggleMockStreaming() {
