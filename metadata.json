@@ -1,0 +1,6 @@
+{
+  "name": "FrameSource Lab",
+  "description": "CameraX FrameSource architecture testbed with debug-isolated mock image injection and live pipeline inspection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
