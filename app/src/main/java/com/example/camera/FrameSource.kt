@@ -90,6 +90,14 @@ interface FrameSource {
         UnsupportedOperationException("Loading static image URIs is not supported by $displayName"),
     )
 
+    /** Optional hook to load an already-cached local image file (no-op for live camera). */
+    suspend fun loadImageFile(
+        file: java.io.File,
+        label: String? = null,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("Loading local image files is not supported by $displayName"),
+    )
+
     /** Optional hook to clear any loaded mock image (no-op for live camera). */
     fun clearImage() {}
 

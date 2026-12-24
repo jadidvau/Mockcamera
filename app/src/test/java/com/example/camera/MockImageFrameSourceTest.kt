@@ -93,4 +93,63 @@ class MockImageFrameSourceTest {
         assertFalse("Expected no emission after clearing image", source.emitSingleFrame())
         source.release()
     }
+
+    @Test
+    fun `loadImageFile decodes cached PNG file and immediately emits previewBitmap`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+
+        val cachedFile = java.io.File(context.cacheDir, MockImageFrameSource.CACHED_IMAGE_FILENAME)
+        val bitmap = Bitmap.createBitmap(24, 18, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+        }
+        java.io.FileOutputStream(cachedFile).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+
+        val pipeline = FrameAnalyzerPipeline()
+        val source = MockImageFrameSource(
+            context = context,
+            ioDispatcher = dispatcher,
+            emissionDispatcher = dispatcher,
+            fileDecoder = { file ->
+                assertTrue(file.exists() && file.length() > 0L)
+                bitmap
+            },
+        )
+        source.attachAnalyzer(pipeline)
+
+        val result = source.loadImageFile(cachedFile, label = "Photo Picker Image")
+        assertTrue("Expected loadImageFile success", result.isSuccess)
+        assertNotNull("Expected previewBitmap immediately populated", source.previewBitmap.value)
+        assertTrue(source.emitSingleFrame())
+        assertEquals(24, pipeline.metrics.value.width)
+        assertEquals(18, pipeline.metrics.value.height)
+
+        source.clearImage()
+        assertFalse("Expected cached file deleted on explicit clear", cachedFile.exists())
+        source.release()
+    }
+
+    @Test
+    fun `loadImageFile reports actionable exception class and message when file is missing`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val missingFile = java.io.File(context.cacheDir, "does_not_exist.png")
+
+        val source = MockImageFrameSource(
+            context = context,
+            ioDispatcher = dispatcher,
+            emissionDispatcher = dispatcher,
+        )
+
+        val result = source.loadImageFile(missingFile)
+        assertTrue(result.isFailure)
+        val state = source.state.value as FrameSourceState.Error
+        assertTrue(
+            "Expected exception class name in error message, got: ${state.message}",
+            state.message.contains("IllegalStateException"),
+        )
+        source.release()
+    }
 }

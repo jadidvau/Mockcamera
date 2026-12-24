@@ -102,12 +102,58 @@ private fun FrameSourceLabApp(
         currentTab = LabTab.STUDIO
     }
 
-    // Zero-permission Android Photo Picker for test images
+    // Zero-permission Android Photo Picker: immediately copy bytes into cacheDir on Dispatchers.IO
+    // while temporary read permission is active. Never touch uri.path or takePersistableUriPermission.
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
-            viewModel.onTestImagePicked(uri)
+            val appContext = context.applicationContext
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val targetFile = java.io.File(
+                        appContext.cacheDir,
+                        CameraLabViewModel.CACHED_IMAGE_FILENAME,
+                    )
+                    val tempFile = java.io.File(
+                        appContext.cacheDir,
+                        "${CameraLabViewModel.CACHED_IMAGE_FILENAME}.tmp",
+                    )
+                    val inputStream = appContext.contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("ContentResolver returned null InputStream")
+
+                    val bytesCopied: Long = inputStream.use { input ->
+                        java.io.FileOutputStream(tempFile).use { output ->
+                            val count = input.copyTo(output)
+                            output.flush()
+                            count
+                        }
+                    }
+                    if (bytesCopied <= 0L) {
+                        throw IllegalStateException("Selected photo produced 0 bytes")
+                    }
+                    if (targetFile.exists()) {
+                        targetFile.delete()
+                    }
+                    if (!tempFile.renameTo(targetFile)) {
+                        tempFile.copyTo(targetFile, overwrite = true)
+                        tempFile.delete()
+                    }
+
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        viewModel.onTestImageFileCached(
+                            file = targetFile,
+                            displayLabel = "Photo Picker Image",
+                        )
+                    }
+                } catch (e: Throwable) {
+                    val detail = "${e.javaClass.simpleName}: ${e.message ?: "no details"}"
+                    android.util.Log.e("MainActivity", "Failed to copy picked photo: $detail", e)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        viewModel.onTestImageCopyFailed(e)
+                    }
+                }
+            }
         }
     }
 

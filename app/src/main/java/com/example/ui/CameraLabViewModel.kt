@@ -96,6 +96,24 @@ class CameraLabViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
         }
+        mockSource?.let { mock ->
+            // Restore previously cached mock image silently if present (without forcing mode switch).
+            val existingCache = java.io.File(application.cacheDir, CACHED_IMAGE_FILENAME)
+            if (existingCache.exists() && existingCache.length() > 0L) {
+                viewModelScope.launch {
+                    mock.loadImageFile(existingCache, label = "Cached Test Image")
+                        .onSuccess {
+                            _uiState.update { state ->
+                                if (state.selectedImageLabel == null) {
+                                    state.copy(selectedImageLabel = "Cached Test Image")
+                                } else {
+                                    state
+                                }
+                            }
+                        }
+                }
+            }
+        }
     }
 
     fun onCameraPermissionResult(granted: Boolean) {
@@ -147,27 +165,62 @@ class CameraLabViewModel(application: Application) : AndroidViewModel(applicatio
         mockSource?.bind(lifecycleOwner, surfaceProvider = null, analyzer = analyzerPipeline)
     }
 
+    /**
+     * Loads a local file already copied from the Photo Picker callback into `cacheDir`,
+     * avoiding expired content URI permissions or double-reading streams.
+     */
+    fun onTestImageFileCached(file: java.io.File, displayLabel: String = "Selected test image") {
+        val mock = mockSource ?: return
+        viewModelScope.launch {
+            val result = mock.loadImageFile(file, label = displayLabel)
+            result.onSuccess {
+                // Switch to mock mode automatically and emit immediately to the preview.
+                if (_uiState.value.activeMode != FrameSourceMode.MOCK_IMAGE) {
+                    setMode(FrameSourceMode.MOCK_IMAGE)
+                }
+                _uiState.update {
+                    it.copy(
+                        selectedImageLabel = displayLabel,
+                        feedbackMessage = "Loaded test image into MockImageFrameSource",
+                    )
+                }
+            }.onFailure { err ->
+                val detail = "${err.javaClass.simpleName}: ${err.message ?: "no details"}"
+                _uiState.update {
+                    it.copy(feedbackMessage = "Image decode failed ($detail)")
+                }
+            }
+        }
+    }
+
+    fun onTestImageCopyFailed(error: Throwable) {
+        val detail = "${error.javaClass.simpleName}: ${error.message ?: "no details"}"
+        _uiState.update {
+            it.copy(
+                sourceState = FrameSourceState.Error("Failed to copy selected photo ($detail)", error),
+                feedbackMessage = "Failed to copy selected photo ($detail)",
+            )
+        }
+    }
+
     fun onTestImagePicked(uri: Uri) {
         val mock = mockSource ?: return
         viewModelScope.launch {
             val result = mock.loadImageUri(uri)
             result.onSuccess {
-                // Switch to mock mode automatically if the user explicitly picks a test image.
                 if (_uiState.value.activeMode != FrameSourceMode.MOCK_IMAGE) {
                     setMode(FrameSourceMode.MOCK_IMAGE)
                 }
-                val label = uri.lastPathSegment?.takeLast(28) ?: "Selected image"
                 _uiState.update {
                     it.copy(
-                        selectedImageLabel = label,
+                        selectedImageLabel = "Selected test image",
                         feedbackMessage = "Loaded test image into MockImageFrameSource",
                     )
                 }
             }.onFailure { err ->
+                val detail = "${err.javaClass.simpleName}: ${err.message ?: "no details"}"
                 _uiState.update {
-                    it.copy(
-                        feedbackMessage = err.localizedMessage ?: "Failed to load selected image",
-                    )
+                    it.copy(feedbackMessage = "Unable to load image ($detail)")
                 }
             }
         }
@@ -280,5 +333,9 @@ class CameraLabViewModel(application: Application) : AndroidViewModel(applicatio
         super.onCleared()
         liveSource.release()
         mockSource?.release()
+    }
+
+    companion object {
+        const val CACHED_IMAGE_FILENAME = "mock_selected_image"
     }
 }
